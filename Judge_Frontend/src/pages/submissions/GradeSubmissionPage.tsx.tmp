@@ -1,0 +1,248 @@
+﻿import { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { ChevronLeft, Send, Save } from 'lucide-react';
+import { Icon } from '@iconify/react';
+import toast from 'react-hot-toast';
+import { Worker, Viewer } from '@react-pdf-viewer/core';
+import { defaultLayoutPlugin } from '@react-pdf-viewer/default-layout';
+import '@react-pdf-viewer/core/lib/styles/index.css';
+import '@react-pdf-viewer/default-layout/lib/styles/index.css';
+import { judgeApi } from '../../api/judge.api';
+import type { SubmissionDetail, GradingAttribute, Grade } from '../../types';
+
+// â”€â”€â”€ Inline media viewer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+function SubmissionViewer({ submission }: { submission: SubmissionDetail }) {
+  if (submission.fileType === 'JPEG') {
+    return (
+      <div className="media-viewer media-viewer--image">
+        <img src={submission.driveWebViewLink} alt={submission.originalFileName} className="media-viewer__img" />
+      </div>
+    );
+  }
+  if (submission.fileType === 'MP4') {
+    return (
+      <div className="media-viewer media-viewer--video">
+        <video controls className="media-viewer__video" preload="metadata">
+          <source src={submission.driveWebViewLink} type="video/mp4" />
+        </video>
+      </div>
+    );
+  }
+  if (submission.fileType === 'MP3') {
+    return (
+      <div className="media-viewer media-viewer--audio">
+        <Icon icon="mdi:music-circle" width={64} className="media-viewer__music-icon" />
+        <p className="media-viewer__filename">{submission.originalFileName}</p>
+        <audio controls className="media-viewer__audio" preload="metadata">
+          <source src={submission.driveWebViewLink} type="audio/mpeg" />
+        </audio>
+      </div>
+    );
+  }
+  if (submission.fileType === 'PDF') {
+    const defaultLayoutPluginInstance = defaultLayoutPlugin();
+    // Assuming backend drive link supports CORS or is proxied. 
+    // We append &format=pdf just in case it's a proxy link.
+    const fileUrl = submission.driveWebViewLink.replace('/view?usp=drivesdk', '/preview');
+
+    return (
+      <div className="media-viewer media-viewer--pdf" style={{ height: '400px', display: 'flex', flexDirection: 'column' }}>
+        <p className="media-viewer__filename" style={{ padding: '8px', background: 'rgba(255,255,255,0.05)' }}>
+          <Icon icon="mdi:file-pdf-box" width={18} style={{ marginRight: 8, verticalAlign: 'middle', color: '#ef4444' }} />
+          {submission.originalFileName}
+        </p>
+        <div style={{ flex: 1, overflow: 'hidden' }}>
+          <Worker workerUrl="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js">
+            <Viewer fileUrl={fileUrl} plugins={[defaultLayoutPluginInstance]} theme="dark" />
+          </Worker>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+// â”€â”€â”€ Grade Slider Row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+function ScoreRow({
+  attr,
+  value,
+  onChange,
+}: {
+  attr: GradingAttribute;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="score-row">
+      <div className="score-row__header">
+        <span className="score-row__name">{attr.attributeName}</span>
+        <span className="score-row__values">
+          <span className="score-row__current">{value}</span>
+          <span className="score-row__max"> / {attr.maxScore}</span>
+        </span>
+      </div>
+      <div className="score-row__slider-wrap">
+        <input
+          type="range"
+          className="score-row__slider"
+          id={`score-${attr._id}`}
+          min={0}
+          max={attr.maxScore}
+          step={0.5}
+          value={value}
+          onChange={(e) => onChange(parseFloat(e.target.value))}
+          aria-label={`Score for ${attr.attributeName}`}
+        />
+      </div>
+      <div className="score-row__track-labels">
+        <span>0</span>
+        <span>{attr.maxScore}</span>
+      </div>
+    </div>
+  );
+}
+
+// â”€â”€â”€ Main Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+export default function GradeSubmissionPage() {
+  const { submissionId } = useParams<{ submissionId: string }>();
+  const navigate = useNavigate();
+
+  const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
+  const [attributes, setAttributes] = useState<GradingAttribute[]>([]);
+  const [scores, setScores]         = useState<Record<string, number>>({});
+  const [existingGrade, setExistingGrade] = useState<Grade | null>(null);
+  const [isLoading, setIsLoading]   = useState(true);
+  const [isSaving, setIsSaving]     = useState(false);
+  const [saved, setSaved]           = useState(false);
+  const [error, setError]           = useState('');
+
+  useEffect(() => {
+    if (!submissionId) return;
+
+    // First fetch the submission from backend
+    // Note: we need the submission + eventId to load attributes
+    // We'll use a combined approach
+    judgeApi.getMyGrade(submissionId)
+      .then((gradeRes) => {
+        setExistingGrade(gradeRes.data.data ?? null);
+      })
+      .catch(console.error);
+
+    // Load submission details via grade endpoint (judge context)
+    // The submission detail itself is fetched by looking at what judge has access to
+    // We use the GET /submissions/:id endpoint restricted to judge
+    import('../../api/client').then(({ default: apiClient }) =>
+      apiClient.get<{ success: boolean; data: SubmissionDetail }>(`/submissions/${submissionId}`)
+    ).then(async (subRes) => {
+      const sub = subRes.data.data;
+      setSubmission(sub);
+
+      // Load grading attributes for this event
+      const attrRes = await judgeApi.getGradingAttributes(sub.eventId);
+      const attrs   = attrRes.data.data ?? [];
+      setAttributes(attrs);
+
+      // Pre-fill scores from existing grade or default 0
+      const gradeRes = await judgeApi.getMyGrade(submissionId);
+      const existing = gradeRes.data.data;
+      setExistingGrade(existing ?? null);
+
+      const initialScores: Record<string, number> = {};
+      attrs.forEach((a) => {
+        const found = existing?.scores.find((s) => s.attributeId === a._id);
+        initialScores[a._id] = found?.score ?? 0;
+      });
+      setScores(initialScores);
+    }).catch(console.error)
+      .finally(() => setIsLoading(false));
+  }, [submissionId]);
+
+  async function handleSave() {
+    setError('');
+    setIsSaving(true);
+    try {
+      const scorePayload = attributes.map((a) => ({
+        attributeId: a._id,
+        score: scores[a._id] ?? 0,
+      }));
+      await judgeApi.submitGrade(submissionId!, scorePayload);
+      setSaved(true);
+      toast.success(existingGrade ? 'Grade updated.' : 'Grade submitted.');
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })
+        .response?.data?.error ?? 'Failed to save grade.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const totalScore = attributes.reduce((sum, a) => sum + (scores[a._id] ?? 0), 0);
+  const maxTotal   = attributes.reduce((sum, a) => sum + a.maxScore, 0);
+
+  if (isLoading) return <div className="page-loader"><div className="spinner" /></div>;
+  if (!submission) return <div className="page"><p className="error-text">Submission not found.</p></div>;
+
+  return (
+    <div className="page grade-page">
+      <div className="page-topbar">
+        <button className="back-btn" onClick={() => navigate(-1)} aria-label="Back">
+          <ChevronLeft size={20} />
+        </button>
+        <h1 className="page-topbar__title">{submission.userName}</h1>
+      </div>
+
+      {/* Media viewer */}
+      <SubmissionViewer submission={submission} />
+
+      {/* Grading form */}
+      <section className="grade-form">
+        <div className="grade-form__header">
+          <h2 className="section-title">Grading</h2>
+          <div className="grade-total">
+            <span className="grade-total__score">{totalScore.toFixed(1)}</span>
+            <span className="grade-total__max"> / {maxTotal}</span>
+          </div>
+        </div>
+
+        {error && <div className="alert alert--error" role="alert">{error}</div>}
+
+        {attributes.length === 0 ? (
+          <p className="info-text">No grading attributes have been set up for this event.</p>
+        ) : (
+          <div className="score-list">
+            {attributes.map((attr) => (
+              <ScoreRow
+                key={attr._id}
+                attr={attr}
+                value={scores[attr._id] ?? 0}
+                onChange={(v) => setScores((prev) => ({ ...prev, [attr._id]: v }))}
+              />
+            ))}
+          </div>
+        )}
+
+        <button
+          id="submit-grade-btn"
+          type="button"
+          className={`btn btn--full btn--large ${saved ? 'btn--success' : 'btn--amber'}`}
+          onClick={handleSave}
+          disabled={isSaving || attributes.length === 0}
+        >
+          {isSaving
+            ? <span className="btn__spinner" />
+            : saved
+            ? <><Save size={18} /> Saved</>
+            : <><Send size={18} /> {existingGrade ? 'Update Grade' : 'Submit Grade'}</>
+          }
+        </button>
+      </section>
+    </div>
+  );
+}
+
