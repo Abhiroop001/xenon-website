@@ -52,7 +52,11 @@ export function requireUser(req: Request, res: Response, next: NextFunction): vo
   }
 
   const payload = verifyToken(token);
-  if (!payload || payload.role !== 'user') {
+  if (!payload) {
+    res.status(401).json({ success: false, error: 'Invalid or expired authentication token.' });
+    return;
+  }
+  if (payload.role !== 'user') {
     res.status(403).json({ success: false, error: 'Access denied. User role required.' });
     return;
   }
@@ -72,7 +76,11 @@ export function requireJudge(req: Request, res: Response, next: NextFunction): v
   }
 
   const payload = verifyToken(token);
-  if (!payload || payload.role !== 'judge') {
+  if (!payload) {
+    res.status(401).json({ success: false, error: 'Invalid or expired authentication token.' });
+    return;
+  }
+  if (payload.role !== 'judge') {
     res.status(403).json({ success: false, error: 'Access denied. Judge role required.' });
     return;
   }
@@ -92,7 +100,11 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   }
 
   const payload = verifyToken(token);
-  if (!payload || payload.role !== 'admin') {
+  if (!payload) {
+    res.status(401).json({ success: false, error: 'Invalid or expired authentication token.' });
+    return;
+  }
+  if (payload.role !== 'admin') {
     res.status(403).json({ success: false, error: 'Access denied. Admin role required.' });
     return;
   }

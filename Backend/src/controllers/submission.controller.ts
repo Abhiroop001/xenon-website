@@ -168,7 +168,7 @@ export const getEventSubmissions = async (req: Request, res: Response) => {
 
   const enriched = submissions.map((s) => ({
     _id:            s._id,
-    userName:       (s.userId as unknown as { fullName: string }).fullName,
+    userName:       (s.userId as { fullName?: string } | null)?.fullName ?? 'Unknown User',
     fileType:       s.fileType,
     submittedAt:    s.submittedAt,
     status:         s.status,
@@ -189,7 +189,7 @@ export const getSubmissionDetail = async (req: Request, res: Response) => {
 
   const safeView = {
     _id:              submission._id,
-    userName:         (submission.userId as unknown as { fullName: string }).fullName,
+    userName:         (submission.userId as { fullName?: string } | null)?.fullName ?? 'Unknown User',
     fileType:         submission.fileType,
     driveWebViewLink: submission.driveWebViewLink,
     driveDownloadLink: submission.driveDownloadLink,

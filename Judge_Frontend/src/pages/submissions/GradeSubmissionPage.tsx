@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Send, Save, ExternalLink } from 'lucide-react';
 import { Icon } from '@iconify/react';
@@ -19,6 +19,11 @@ import type { SubmissionDetail, GradingAttribute, Grade } from '../../types';
  * as long as the file permission is set to "reader: anyone" (which we do on upload).
  */
 function drivePreviewUrl(webViewLink: string): string {
+  if (!webViewLink) return '';
+  const match = webViewLink.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || webViewLink.match(/id=([a-zA-Z0-9_-]+)/);
+  if (match && match[1]) {
+    return `https://drive.google.com/file/d/${match[1]}/preview`;
+  }
   return webViewLink.replace(/\/(view|edit)(\?.*)?$/, '/preview');
 }
 
@@ -32,20 +37,36 @@ const FILE_TYPE_ICON: Record<string, string> = {
 // ─── Submission Viewer ────────────────────────────────────────────────────────
 
 function SubmissionViewer({ submission }: { submission: SubmissionDetail }) {
-  const previewUrl = drivePreviewUrl(submission.driveWebViewLink);
+  const isFallbackId = Boolean(
+    !submission.driveWebViewLink ||
+    /\/file\/d\/sub_/i.test(submission.driveWebViewLink) ||
+    /id=sub_/i.test(submission.driveWebViewLink) ||
+    submission.driveWebViewLink.includes('sub_')
+  );
+
+  const previewUrl = isFallbackId ? '' : drivePreviewUrl(submission.driveWebViewLink);
 
   return (
     <div className="media-viewer">
       {/* Google Drive iframe — renders MP4/MP3/PDF/JPEG natively */}
       <div className="media-viewer__iframe-wrap">
-        <iframe
-          src={previewUrl}
-          className="media-viewer__iframe"
-          title={`Preview: ${submission.originalFileName}`}
-          allow="autoplay; fullscreen"
-          allowFullScreen
-          loading="lazy"
-        />
+        {isFallbackId ? (
+          <div className="media-viewer__fallback">
+            <Icon icon="mdi:cloud-off-outline" width={36} className="media-viewer__fallback-icon" />
+            <span className="media-viewer__fallback-title">Preview Unavailable</span>
+            <span className="media-viewer__fallback-sub">
+              This submission was recorded with a local fallback ID (Google Drive API unavailable during upload).
+            </span>
+          </div>
+        ) : (
+          <iframe
+            src={previewUrl}
+            className="media-viewer__iframe"
+            title={`Preview: ${submission.originalFileName}`}
+            allow="autoplay; fullscreen"
+            loading="lazy"
+          />
+        )}
       </div>
 
       {/* File meta + open-in-Drive fallback */}
@@ -59,15 +80,17 @@ function SubmissionViewer({ submission }: { submission: SubmissionDetail }) {
           <span className="media-viewer__filename">{submission.originalFileName}</span>
           <span className="media-viewer__size">{submission.fileSizeMB} MB</span>
         </span>
-        <a
-          href={submission.driveWebViewLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="media-viewer__open-btn"
-        >
-          <ExternalLink size={14} />
-          Open in Drive
-        </a>
+        {!isFallbackId && (
+          <a
+            href={submission.driveWebViewLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="media-viewer__open-btn"
+          >
+            <ExternalLink size={14} />
+            Open in Drive
+          </a>
+        )}
       </div>
     </div>
   );

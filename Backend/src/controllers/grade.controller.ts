@@ -101,6 +101,9 @@ export const getMyGrade = async (req: TypedReq, res: Response) => {
 
 export const getLeaderboard = async (req: TypedReq, res: Response) => {
   const eventId = req.params.eventId as string;
+  if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
+    throw new AppError('Invalid event ID format.', 400);
+  }
 
   const leaderboard = await GradeModel.aggregate([
     { $match: { eventId: new mongoose.Types.ObjectId(eventId) } },

@@ -310,11 +310,13 @@ export const getAnalytics = async (_req: Request, res: Response) => {
 };
 
 export const getLeaderboard = async (req: Request, res: Response) => {
-  const eventId = req.params['eventId'];
-  if (!eventId) throw new AppError('Event ID is required', 400);
+  const eventId = req.params['eventId'] as string | undefined;
+  if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
+    throw new AppError('Invalid event ID format.', 400);
+  }
 
   const leaderboard = await GradeModel.aggregate([
-    { $match: { eventId: new mongoose.Types.ObjectId(eventId as string) } },
+    { $match: { eventId: new mongoose.Types.ObjectId(eventId) } },
     { $group: {
         _id: '$userId',
         averageScore: { $avg: '$totalScore' },

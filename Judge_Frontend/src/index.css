@@ -1,4 +1,4 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 /* ─── Design Tokens — Judge (Amber theme) ─────────────────────────────────── */
 :root {
@@ -203,6 +203,13 @@ button { cursor: pointer; border: none; background: none; font: inherit; }
 .media-viewer__iframe {
   position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: block;
 }
+.media-viewer__fallback {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 1.5rem; text-align: center; background: var(--clr-surface-1); color: var(--clr-text-secondary);
+}
+.media-viewer__fallback-icon { color: var(--clr-amber, #f59e0b); margin-bottom: 4px; }
+.media-viewer__fallback-title { font-weight: 600; font-size: 0.9375rem; color: var(--clr-text-primary); }
+.media-viewer__fallback-sub { font-size: 0.8125rem; color: var(--clr-text-muted); max-width: 320px; line-height: 1.4; }
 .media-viewer__footer {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md); background: var(--clr-surface-2);

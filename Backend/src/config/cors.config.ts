@@ -5,19 +5,31 @@ import type { CorsOptions } from 'cors';
 // Remove or set to 'false' before going fully public.
 const ALLOW_ALL = process.env['CORS_ALLOW_ALL'] === 'true';
 
-const ALLOWED_ORIGINS = [
+const rawOrigins = [
   process.env['CORS_ORIGIN_USER'],
   process.env['CORS_ORIGIN_JUDGE'],
   process.env['CORS_ORIGIN_ADMIN'],
+  // Allow Vercel production deployment URLs by default
+  'https://xenon-user-frontend.vercel.app',
+  'https://xenon-judge-frontend.vercel.app',
+  'https://xenon-admin-frontend.vercel.app',
   // Allow localhost in development
   ...(process.env['NODE_ENV'] === 'development'
     ? [
         'http://localhost:5173',
         'http://localhost:5174',
         'http://localhost:5175',
+        'http://localhost:3000',
+        'http://localhost:3001',
+        'http://localhost:3002',
+        'http://localhost:3003',
       ]
     : []),
 ].filter(Boolean) as string[];
+
+const ALLOWED_ORIGINS = Array.from(
+  new Set(rawOrigins.map((o) => o.trim().replace(/\/+$/, '')))
+);
 
 export const corsOptions: CorsOptions = {
   origin: (origin, callback) => {
@@ -31,7 +43,8 @@ export const corsOptions: CorsOptions = {
       return callback(null, true);
     }
 
-    if (ALLOWED_ORIGINS.includes(origin)) {
+    const normalizedOrigin = origin.trim().replace(/\/+$/, '');
+    if (ALLOWED_ORIGINS.includes(normalizedOrigin)) {
       callback(null, true);
     } else {
       console.warn(`[CORS] Blocked request from origin: ${origin}`);
